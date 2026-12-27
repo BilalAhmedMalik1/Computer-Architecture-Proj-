@@ -1,0 +1,2 @@
+Workload Name,Input Size,Trace Length,Cache Capacity,Block Size,Cache Organization,Associativity,Replacement Policy,Cache Hits,Cache Misses,Hit Rate,Miss Rate
+Matrix Multiplication (IJK),32x32,98304,2 KB,32 B,Set Associative,2-way,LRU,62024,36280,0.630941,0.369059
