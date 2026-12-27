@@ -20,9 +20,12 @@ from simulator.cache import (
 from simulator.replacement import SUPPORTED_POLICIES
 from trace_generator.generator import MemoryTrace
 from workloads.array import run_array_traversal
+from workloads.graph import run_graph_bfs, run_graph_dfs
+from workloads.image_2d import run_image_2d_filter
 from workloads.linked_list import run_linked_list_traversal
 from workloads.matrix import run_matrix_ijk, run_matrix_ikj
 from workloads.search import run_binary_search, run_linear_search
+from workloads.sorting import run_merge_sort, run_quick_sort
 
 
 @dataclass(frozen=True)
@@ -40,36 +43,101 @@ class WorkloadSelection:
         return f"{self.name} ({self.size_label})"
 
 
+MATRIX_SIZES: List[Tuple[int, str]] = [
+    (16, "16x16"),
+    (32, "32x32"),
+    (48, "48x48"),
+    (64, "64x64"),
+    (2560, "2560x2560 (Group 1)"),
+    (3840, "3840x3840 (Group 2)"),
+    (5120, "5120x5120 (Group 3)"),
+    (3200, "3200x3200 (Group 4)"),
+]
+
+ARRAY_SIZES: List[Tuple[int, str]] = [
+    (1000, "1,000 elements"),
+    (5000, "5,000 elements"),
+    (10000, "10,000 elements"),
+    (50000, "50,000 elements (Group 1)"),
+    (75000, "75,000 elements (Group 2)"),
+    (100000, "100,000 elements (Group 3)"),
+    (60000, "60,000 elements (Group 4)"),
+]
+
+GRAPH_SIZES: List[Tuple[int, str]] = [
+    (500, "500 vertices"),
+    (1000, "1,000 vertices"),
+    (2000, "2,000 vertices (Group 1)"),
+    (3000, "3,000 vertices (Group 2)"),
+    (4000, "4,000 vertices (Group 3)"),
+    (2500, "2,500 vertices (Group 4)"),
+]
+
+IMAGE_SIZES: List[Tuple[int, str]] = [
+    (64, "64x64"),
+    (128, "128x128"),
+    (2560, "2560x2560 (Group 1)"),
+    (3840, "3840x3840 (Group 2)"),
+    (5120, "5120x5120 (Group 3)"),
+    (3200, "3200x3200 (Group 4)"),
+]
+
+
 WORKLOAD_CATALOG: Dict[str, Tuple[str, List[Tuple[int, str]], Callable[[int], MemoryTrace]]] = {
     "1": (
         "Matrix Multiplication (IJK)",
-        [(16, "16x16"), (32, "32x32"), (48, "48x48"), (64, "64x64")],
+        MATRIX_SIZES,
         lambda sz: run_matrix_ijk(size=sz),
     ),
     "2": (
         "Matrix Multiplication (IKJ)",
-        [(16, "16x16"), (32, "32x32"), (48, "48x48"), (64, "64x64")],
+        MATRIX_SIZES,
         lambda sz: run_matrix_ikj(size=sz),
     ),
     "3": (
         "Sequential Array Traversal",
-        [(1000, "1000 elements"), (5000, "5000 elements"), (10000, "10000 elements")],
+        ARRAY_SIZES,
         lambda sz: run_array_traversal(size=sz),
     ),
     "4": (
         "Linked List Traversal",
-        [(1000, "1000 nodes"), (5000, "5000 nodes"), (10000, "10000 nodes")],
+        [(v, lbl.replace("elements", "nodes")) for v, lbl in ARRAY_SIZES],
         lambda sz: run_linked_list_traversal(size=sz),
     ),
     "5": (
         "Linear Search",
-        [(1000, "1000 elements"), (5000, "5000 elements"), (10000, "10000 elements")],
+        ARRAY_SIZES,
         lambda sz: run_linear_search(size=sz),
     ),
     "6": (
         "Binary Search",
-        [(1000, "1000 elements"), (5000, "5000 elements"), (10000, "10000 elements")],
+        ARRAY_SIZES,
         lambda sz: run_binary_search(size=sz),
+    ),
+    "7": (
+        "Image 2D Convolution (3x3)",
+        IMAGE_SIZES,
+        lambda sz: run_image_2d_filter(size=sz),
+    ),
+    "8": (
+        "Graph Traversal (BFS)",
+        GRAPH_SIZES,
+        lambda sz: run_graph_bfs(num_vertices=sz),
+    ),
+    "9": (
+        "Graph Traversal (DFS)",
+        GRAPH_SIZES,
+        lambda sz: run_graph_dfs(num_vertices=sz),
+    ),
+    "10": (
+        "Sorting (Merge Sort)",
+        ARRAY_SIZES,
+        lambda sz: run_merge_sort(size=sz),
+    ),
+    "11": (
+        "Sorting (Quick Sort)",
+        ARRAY_SIZES,
+        lambda sz: run_quick_sort(size=sz),
     ),
 }
 
@@ -167,7 +235,7 @@ def configure_cache_interactive() -> CacheConfig:
 
 
 def select_workload_interactive() -> WorkloadSelection:
-    """Prompt the user to choose a workload and one of its supported input sizes."""
+    """Prompt the user to choose a workload and a preset or custom input size."""
     console.print(Panel("Select Memory Workload", style="bold cyan"))
 
     table = Table(title="Available Workloads", show_header=True, header_style="bold cyan")
@@ -180,8 +248,13 @@ def select_workload_interactive() -> WorkloadSelection:
         "2": "Matrix Multiplication",
         "3": "Array vs Linked List",
         "4": "Array vs Linked List",
-        "5": "Search (Optional)",
-        "6": "Search (Optional)",
+        "5": "Search",
+        "6": "Search",
+        "7": "Image 2D Processing",
+        "8": "Graph Traversal",
+        "9": "Graph Traversal",
+        "10": "Sorting",
+        "11": "Sorting",
     }
 
     for key, (name, _, _) in WORKLOAD_CATALOG.items():
@@ -195,13 +268,34 @@ def select_workload_interactive() -> WorkloadSelection:
     )
     name, sizes, gen_fn = WORKLOAD_CATALOG[choice_key]
 
-    size_labels = [label for _, label in sizes]
+    size_labels = [label for _, label in sizes] + ["Custom Size (enter any value, e.g. > 2000)"]
     size_idx = _choose_from_list(
         f"Select Input Size for {name}",
         size_labels,
-        default_index=min(2, len(size_labels)),
+        default_index=min(2, len(sizes)),
     )
-    size_val, size_label = sizes[size_idx]
+
+    if size_idx == len(sizes):
+        min_val = 3 if choice_key == "7" else 1
+        while True:
+            size_val = IntPrompt.ask(
+                f"Enter custom size for {name} (min {min_val}, e.g. 2560, 3200, 50000)",
+                default=max(2001, min_val),
+            )
+            if size_val >= min_val:
+                break
+            console.print(f"[red]Please enter an integer >= {min_val}.[/red]")
+
+        if choice_key in ("1", "2", "7"):
+            size_label = f"{size_val}x{size_val} (custom)"
+        elif choice_key in ("8", "9"):
+            size_label = f"{size_val:,} vertices (custom)"
+        elif choice_key == "4":
+            size_label = f"{size_val:,} nodes (custom)"
+        else:
+            size_label = f"{size_val:,} elements (custom)"
+    else:
+        size_val, size_label = sizes[size_idx]
 
     selection = WorkloadSelection(
         key=choice_key,

@@ -4,9 +4,12 @@ from pathlib import Path
 
 from trace_generator.generator import TraceGenerator
 from workloads.array import run_array_traversal
+from workloads.graph import run_graph_bfs, run_graph_dfs
+from workloads.image_2d import run_image_2d_filter
 from workloads.linked_list import run_linked_list_traversal
 from workloads.matrix import run_matrix_ijk, run_matrix_ikj
 from workloads.search import run_binary_search, run_linear_search
+from workloads.sorting import run_merge_sort, run_quick_sort
 
 
 def test_address_calculation_and_non_overlapping_regions() -> None:
@@ -70,3 +73,48 @@ def test_trace_save_and_load_roundtrip(tmp_path: Path) -> None:
     assert loaded.input_size == trace.input_size
     assert loaded.total_accesses == trace.total_accesses
     assert loaded.accesses == trace.accesses
+
+
+def test_image_2d_workload_small_and_large() -> None:
+    small = run_image_2d_filter(size=16)
+    # Interior pixels: 14*14 = 196; each has 9 reads + 1 write = 10 accesses
+    assert small.total_accesses == 14 * 14 * 10
+    assert small.workload_name == "Image 2D Convolution (3x3)"
+
+    large = run_image_2d_filter(size=2560, max_pixels=256)
+    assert large.total_accesses > 0
+    assert "2560x2560" in large.input_size
+    assert large.regions["Input_Image"][1] == 2560 * 2560
+
+
+def test_graph_bfs_and_dfs_workloads() -> None:
+    bfs = run_graph_bfs(num_vertices=2000, avg_degree=8)
+    dfs = run_graph_dfs(num_vertices=2000, avg_degree=8)
+    assert bfs.total_accesses > 0
+    assert dfs.total_accesses > 0
+    assert bfs.workload_name == "Graph Traversal (BFS)"
+    assert dfs.workload_name == "Graph Traversal (DFS)"
+    assert bfs.input_size == "2000 vertices"
+    assert dfs.input_size == "2000 vertices"
+
+
+def test_sorting_workloads() -> None:
+    merge_t = run_merge_sort(size=500)
+    quick_t = run_quick_sort(size=500)
+    assert merge_t.total_accesses > 0
+    assert quick_t.total_accesses > 0
+    assert merge_t.workload_name == "Sorting (Merge Sort)"
+    assert quick_t.workload_name == "Sorting (Quick Sort)"
+    assert any(op == "W" for op, _ in merge_t.accesses)
+    assert any(op == "W" for op, _ in quick_t.accesses)
+
+
+def test_large_matrix_tiled_stride_preserving() -> None:
+    trace_ijk = run_matrix_ijk(size=2560)
+    trace_ikj = run_matrix_ikj(size=2560)
+    assert "2560x2560" in trace_ijk.input_size
+    assert "2560x2560" in trace_ikj.input_size
+    assert trace_ijk.regions["Matrix_A"][1] == 2560 * 2560
+    assert trace_ikj.regions["Matrix_A"][1] == 2560 * 2560
+    assert trace_ijk.total_accesses == 2 * 32**3 + 32**2
+    assert trace_ikj.total_accesses == 3 * 32**3 + 32**2
